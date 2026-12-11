@@ -1,0 +1,60 @@
+import pandas as pd
+import numpy as np
+
+
+def time_delay_embedding(series: pd.Series, time_index: pd.DatetimeIndex,
+                         M: int, first_m: bool) -> pd.DataFrame:
+    """
+    This function takes a time series and returns a time delay embedding of the series with memory size M.
+
+    Input:
+        1. series : the pandas series which we wish to embed. Must be non-empty.
+        2. time_index : the pandas datetime index of the series. Must be non-empty
+           and the same length as `series`.
+        3. M : the memory size of the embedding, i.e. the number of 'lag' columns to include.
+           Must be a non-negative integer.
+        4. first_m : boolean flag. True keeps all rows, including the first M rows whose
+           lag columns contain NaN. False drops the first M rows so every row is complete.
+
+    Output:
+        A dataframe with the time index, the original series as 'target', and M lag columns
+        (lag_1, ..., lag_M).
+
+    Raises:
+        TypeError  : if M is not an integer.
+        ValueError : if M is negative, if series or time_index is empty, if their lengths differ,
+                     or if first_m is False and M is not smaller than the series length.
+    """
+    # Validate M
+    if isinstance(M, bool) or not isinstance(M, (int, np.integer)):
+        raise TypeError(f"M must be an integer, got {type(M).__name__}")
+    if M < 0:
+        raise ValueError(f"M must be non-negative, got {M}")
+
+    # Edge case: zero-length inputs
+    if len(series) == 0 or len(time_index) == 0:
+        raise ValueError("series and time_index must not be empty")
+
+    # Edge case: mismatched lengths
+    if len(series) != len(time_index):
+        raise ValueError(
+            f"Length mismatch: series has {len(series)} values "
+            f"but time_index has {len(time_index)} entries"
+        )
+
+    # Edge case: dropping M rows would leave nothing
+    if not first_m and M >= len(series):
+        raise ValueError(
+            f"M ({M}) must be smaller than the series length ({len(series)}) "
+            "when first_m is False"
+        )
+
+    # First, create the original time-series
+    df = pd.DataFrame({'target': series.to_numpy()}, index=time_index)
+
+    for lag in range(1, M + 1):
+        df[f'lag_{lag}'] = series.shift(lag).to_numpy()
+
+    if first_m:
+        return df
+    return df.iloc[M:]  # drop the first M rows by position, not by label
